@@ -1,4 +1,4 @@
-# Utpost – CI (M1, utbyggd i M4, M5, M6, M7)
+# Utpost – CI (M1, utbyggd i M4, M5, M6, M7, M8)
 # Varje PR mot main och varje push till main: lint, formatkontroll, typkontroll, tester och bygge.
 # Rött någonstans = PR:en får inte mergas (branch protection kräver "Kvalitet", "Bygg", "Integration" och "Image").
 # M4: jobbet Image bygger Docker-imagerna. På PR byggs de bara (går Dockerfilen igenom?),
@@ -83,6 +83,26 @@ jobs:
       - run: npm run seed          # tom databas → testdata, exakt som lokalt
       - run: npm run migrate:logs  # mätpunkterna till Mongo – testet för Tour.logs kräver det
       - run: npm run test:api
+
+  # M8: säkerhetsskanning. Tre verktyg, tre frågor, i den ordning de blir dyrare:
+  #   npm audit – har våra beroenden kända sårbarheter? (SCA, sekunder)
+  #   Trivy – samma fråga ur en annan databas, plus hemligheter i repot och misstag i Dockerfiles (sekunder),
+  #           och sedan hela api-imagen: Alpine-paketen och Node, inte bara våra npm-paket
+  #   ZAP – anropar den KÖRANDE appen som en angripare skulle: saknade headers, läckt serverinfo (DAST, minuter)
+  # Jobbet körs på varje PR, parallellt med Kvalitet – det behöver inget av de andra jobben.
+  # Rött här blockerar merge (branch protection kräver "Säkerhet").
+  security:
+    name: Säkerhet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Beroenden – npm audit (bara det som körs i produktion, high och critical)
+        run: npm audit --omit=dev --audit-level=high
 
   build:
     name: Bygg
